@@ -192,8 +192,21 @@ function noteOpen(memberId) {
  * signed-in Home Assistant user in X-Remote-User-* headers. Those headers are only trusted from that proxy.
  * A Home Assistant user is linked to a Family Planner account by matching name, or by signing in once. */
 const INGRESS_PEERS = ['172.30.32.2', '::ffff:172.30.32.2'];
+/* The Shopping add-on (its own sidebar tab) passes the same headers on, and proves itself with a key both add-ons can read in /share. */
+const PROXY_KEY_FILE = '/share/family-planner/.proxy-key';
+const PROXY_KEY = (() => {
+  if (!fs.existsSync('/share')) return '';
+  try { const k = fs.readFileSync(PROXY_KEY_FILE, 'utf8').trim(); if (/^[a-f0-9]{64}$/.test(k)) return k; } catch (e) { /* make one */ }
+  try { const k = crypto.randomBytes(32).toString('hex'); fs.mkdirSync(path.dirname(PROXY_KEY_FILE), { recursive: true }); fs.writeFileSync(PROXY_KEY_FILE, k, { mode: 0o644 }); return k; }
+  catch (e) { console.log(`Shopping tab key could not be saved: ${e.message}`); return ''; }
+})();
+function fromShoppingTab(req) {
+  const got = String(req.headers['x-fp-proxy-key'] || '');
+  if (!PROXY_KEY || got.length !== PROXY_KEY.length || !/^(::ffff:)?172\.3[0-3]\./.test(req.socket.remoteAddress || '')) return false;
+  return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(PROXY_KEY));
+}
 function haUser(req) {
-  if (!INGRESS_PEERS.includes(req.socket.remoteAddress)) return null;
+  if (!INGRESS_PEERS.includes(req.socket.remoteAddress) && !fromShoppingTab(req)) return null;
   const id = String(req.headers['x-remote-user-id'] || '').trim();
   if (!/^[A-Za-z0-9]{8,64}$/.test(id)) return null;
   const name = String(req.headers['x-remote-user-display-name'] || req.headers['x-remote-user-name'] || '').trim();
