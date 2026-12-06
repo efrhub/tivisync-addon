@@ -382,7 +382,10 @@ const settingsNav = page => { const l = [['settings', 'Settings'], ...(me && me.
 /* Things only an admin can answer: extra time requests and redone chores to check. Shown on Today and counted on its tab. */
 const payWaiting = () => [...S.pay.values()].filter(p => p.status === 'pending' && !p.snoozeUntil).sort((a, b) => a.week.localeCompare(b.week) || memberName(a.memberId).localeCompare(memberName(b.memberId)));
 const needsYouCount = () => !me || !me.admin ? 0 : [...S.deviceAsks.values()].filter(q => !q.answer).length + S.reviews.size + payWaiting().length;
-const tabName = () => { const h = location.hash.slice(1); if (h === 'system' && !showSystem()) return 'today'; if (h === 'logs' && !(me && me.admin)) return 'today'; if (h === 'extra' && !(me && (me.cleaner || me.admin))) return 'today'; return Object.keys(TOP_OF).includes(h) ? h : 'today'; };
+/* Opened from the Shopping tab in the Home Assistant sidebar: only the shopping list is shown. */
+const SHOP_ONLY = document.body.dataset.view === 'shop';
+if (SHOP_ONLY) { document.title = 'Shopping'; const b = document.querySelector('.brand'); if (b) b.textContent = 'Shopping'; }
+const tabName = () => { const h = location.hash.slice(1); if (SHOP_ONLY) return 'shop'; if (h === 'shop') return 'today'; if (h === 'system' && !showSystem()) return 'today'; if (h === 'logs' && !(me && me.admin)) return 'today'; if (h === 'extra' && !(me && (me.cleaner || me.admin))) return 'today'; return Object.keys(TOP_OF).includes(h) ? h : 'today'; };
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
 
 let lastTab = null;
@@ -394,11 +397,11 @@ function render() {
   if (active && main.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) { active.addEventListener('blur', scheduleRender, { once: true }); return; }
   const focusKey = active && active.dataset ? active.dataset.fk : null;
   const authed = !signedOut && !!me;
-  document.getElementById('nav').hidden = !authed;
+  document.getElementById('nav').hidden = !authed || SHOP_ONLY;
   document.getElementById('add-btn').hidden = !authed || !me.admin || tabName() !== 'rooms';
   document.body.classList.toggle('not-admin', !me || !me.admin);
   document.querySelector('[data-tab="chat"]').hidden = !authed;
-  document.querySelector('[data-tab="shop"]').hidden = !authed;
+  document.querySelector('[data-tab="shop"]').hidden = true;
   { const n = authed ? needsYouCount() : 0, b = document.getElementById('today-badge'); b.hidden = !n; b.textContent = n || ''; }
   document.getElementById('whats-new').hidden = !authed;
   const sw = document.getElementById('mode-switch');
@@ -416,7 +419,7 @@ function render() {
   if (choreTab && empty) { main.innerHTML = me.admin ? setupHTML(true) : `<div class="empty">Your household admin hasn't set up the planner yet.</div>`; return; }
   /* Redraw without moving the page: ticking a job moves it to another list, and focusing its new spot used to jump the screen down. */
   const keepY = window.scrollY;
-  main.innerHTML = banners() + ({ today: viewToday, week: viewWeek, rooms: viewRooms, progress: viewProgress, school: viewSchool, dinner: viewDinner, fun: viewFun, extra: viewExtra, chat: viewChat, shop: viewShop, logs: () => settingsNav('logs') + viewLogs(), system: () => settingsNav('system') + viewSystem(), settings: viewSettings }[tab])();
+  main.innerHTML = (SHOP_ONLY ? '' : banners()) + ({ today: viewToday, week: viewWeek, rooms: viewRooms, progress: viewProgress, school: viewSchool, dinner: viewDinner, fun: viewFun, extra: viewExtra, chat: viewChat, shop: viewShop, logs: () => settingsNav('logs') + viewLogs(), system: () => settingsNav('system') + viewSystem(), settings: viewSettings }[tab])();
   if (focusKey) main.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
   if (tab === lastTab && Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
   lastTab = tab;
