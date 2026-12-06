@@ -829,7 +829,7 @@ function pushHTML() {
   return `<h2 class="sec" style="margin-top:28px">Notifications</h2>${body}`;
 }
 function accountHTML() {
-  return `<div class="install-slot">${installHTML()}</div>${pushHTML()}<h2 class="sec" style="margin-top:28px">Your account</h2>
+  return `<h2 class="sec" style="margin-top:28px">Your account</h2>
     <p class="hint">Signed in as ${esc(me.username)}${roleNames(logins[me.id] || me) ? ` (${esc(roleNames(logins[me.id] || me))})` : ''}${me.canSwitch ? `, in ${me.mode === 'admin' ? 'Admin' : 'Cleaner'} mode` : ''}.</p>
     <div class="pills"><button class="btn" data-a="pw-open">Change password</button><button class="btn" data-a="sign-out">Sign out</button></div>`;
 }
