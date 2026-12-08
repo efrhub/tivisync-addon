@@ -557,6 +557,20 @@ function openReviewReject(id) {
     <p class="form-error" id="rv-error" role="alert" hidden></p>
     <div class="actions"><button type="button" class="btn" data-a="close">Cancel</button><button class="btn primary" id="rv-go">Send back again</button></div></form>`);
 }
+/* Today's jobs are grouped by room, so one room can be done at a time. Rooms with the oldest late job come first.
+ * Whether a room is open or closed is kept while the page is redrawn. */
+const roomFoldState = new Map();
+document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('room-fold')) roomFoldState.set(d.dataset.key, d.open); }, true);
+function roomGroups(items, today, key, openByDefault) {
+  const rooms = new Map();
+  for (const c of items) { const id = c.roomId || ''; if (!rooms.has(id)) rooms.set(id, []); rooms.get(id).push(c); }
+  const order = id => { const r = S.rooms.get(id); return r && typeof r.order === 'number' ? r.order : 999; };
+  return [...rooms.entries()].sort(([a, x], [b, y]) => x[0].due < y[0].due ? -1 : x[0].due > y[0].due ? 1 : order(a) - order(b) || roomName(a).localeCompare(roomName(b))).map(([id, list]) => {
+    const k = `${key}:${id}`, open = roomFoldState.has(k) ? roomFoldState.get(k) : openByDefault;
+    const mins = list.reduce((s, c) => s + (c.minutes || 0), 0), late = list.some(c => c.due < today);
+    return `<details class="room-fold${late ? ' has-late' : ''}" data-key="${esc(k)}" ${open ? 'open' : ''}><summary><h3>${esc(roomName(id))} <small>${list.length} ${list.length === 1 ? 'job' : 'jobs'} · ${esc(fmtMins(mins))}</small></h3></summary><ul class="rows">${list.map(c => row(c, today)).join('')}</ul></details>`;
+  }).join('');
+}
 function viewToday() {
   const today = localToday();
   let list = visible();
@@ -568,6 +582,7 @@ function viewToday() {
   const late = list.filter(c => c.due < today).sort(by);
   const now = list.filter(c => c.due === today).sort(by);
   const soon = list.filter(c => c.due > today && c.due <= addDays(today, 7)).sort(by);
+  const todo = late.concat(now).sort(by), todoMin = todo.reduce((s, c) => s + (c.minutes || 0), 0);
   const sub = fullDue.length ? `${fullDue.length} to do, about ${fmtMins(dueMin)}` : total ? 'Everything due today is done.' : 'Nothing due today.';
   const next = allChores().filter(c => c.due > today).sort(by)[0];
   const group = (cls, title, note, items) => items.length ? `<section class="group ${cls}"><h2>${title} <small>${note}</small></h2><ul class="rows">${items.map(c => row(c, today)).join('')}</ul></section>` : '';
@@ -576,9 +591,8 @@ function viewToday() {
       <div class="towel" role="img" aria-label="${listDone} of ${total} done today"><span style="width:${pct}%"></span></div></div>
     <div class="filters">${peopleFilter()}</div>
     ${needsYouHTML()}${reviewsHTML()}
-    ${late.length ? `<details class="group late fold" ${lateOpen(late.length) ? 'open' : ''}><summary><h2>Late <small>${late.length} waiting</small></h2></summary><ul class="rows">${late.map(c => row(c, today)).join('')}</ul></details>` : ''}
-    ${group('', 'Today', now.length ? '' : '', now)}
-    ${group('', 'Next 7 days', 'tick early if you get ahead', soon)}
+    ${todo.length ? `<section class="group todo"><h2>To do <small>${todo.length} ${todo.length === 1 ? 'job' : 'jobs'}, about ${esc(fmtMins(todoMin))}${late.length ? `, ${late.length} late` : ''}</small></h2>${roomGroups(todo, today, 'todo', lateOpen(todo.length))}</section>` : ''}
+    ${soon.length ? `<section class="group"><h2>Next 7 days <small>tick early if you get ahead</small></h2>${roomGroups(soon, today, 'soon', false)}</section>` : ''}
     ${!late.length && !now.length && !soon.length ? `<div class="empty">Nothing in this view.${next ? ` Next up: ${esc(next.title)} on ${esc(fmtShort(next.due))}.` : ''}</div>` : ''}
     ${me.cleaner ? '<div class="extra-job"><button class="btn" data-a="extra-open">Add a job I did</button></div>' : ''}
     ${doneToday.length ? `<section class="group"><h2>Done today <small>${doneToday.length}</small></h2><ul class="rows">${doneToday.map(l => `<li class="row is-done"><span class="tick done" aria-hidden="true">${TICK}</span><span class="row-main" style="cursor:default"><span class="row-title">${esc(l.title)}${l.extra ? '<span class="flag">Extra job</span>' : ''}${l.pending ? `<span class="flag">${l.claimFrom ? `Says they did ${esc(memberName(l.claimFrom))}'s job – waiting for a check` : 'Waiting for an adult to check'}</span>` : ''}</span><span class="row-meta">${l.roomId ? esc(roomName(l.roomId)) : ''}${l.roomId && memberName(l.by) ? ' · ' : ''}${esc(memberName(l.by))}${l.stamp ? `${l.roomId || memberName(l.by) ? ' · ' : ''}${esc(clockTime(l.stamp))}` : ''}${l.extra && l.minutes ? ` · about ${esc(fmtMins(l.minutes))}` : ''}</span></span>${l.pending && l.claimFrom && (me.admin || me.id === l.claimFrom) ? `<button class="btn small primary" data-a="job-check" data-id="${esc(l.id)}" data-yes="1">${esc(memberName(l.by))} did it</button><button class="btn small" data-a="job-check" data-id="${esc(l.id)}">${esc(memberName(l.claimFrom))} did it</button>` : me.admin && l.pending ? `<button class="btn small primary" data-a="job-check" data-id="${esc(l.id)}" data-yes="1">Approve</button><button class="btn small" data-a="job-check" data-id="${esc(l.id)}">Reject</button>` : ''}${me.admin && l.prevDue !== undefined && !l.proof && S.chores.has(l.choreId) ? `<button class="btn small" data-a="send-back" data-id="${esc(l.id)}" data-title="${esc(l.title)}">Not done properly</button>` : ''}${!l.proof && canTick() && (me.admin || (l.actor === me.id && (l.extra || S.chores.has(l.choreId) || undoCopies.has(l.id)))) ? `<button class="btn small" data-a="undo" data-id="${esc(l.id)}" aria-label="Undo ${esc(l.title)}">Undo</button>` : ''}</li>`).join('')}</ul></section>` : ''}
